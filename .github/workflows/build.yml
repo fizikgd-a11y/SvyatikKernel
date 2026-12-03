@@ -1,24 +1,50 @@
-name: SvyatikKernel
+name: SvyatikKernel V1
 on:
   workflow_dispatch:
   push:
     branches: [main]
+permissions:
+  contents: read
 jobs:
-  prepare:
+  build:
     runs-on: ubuntu-22.04
+    timeout-minutes: 90
     steps:
-      - name: Download kernel source
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y clang-14 lld-14 llvm-14 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi bc bison flex libssl-dev libelf-dev libncurses-dev cpio dwarves
+      - name: Download kernel
         run: |
           git init kernel
           cd kernel
           git remote add origin https://github.com/Evolution-X-Devices/kernel_xiaomi_cepheus.git
-          git fetch --depth=1 origin ea24d68a49e3 || git fetch origin
-          git checkout ea24d68a49e3
-      - name: Check kernel
+          git fetch --depth=1 origin ea24d68a49e35fb3e1be9676685a17159479f8d9
+          git checkout FETCH_HEAD
+      - name: Integrate KernelSU Next
+        working-directory: kernel
         run: |
-          cd kernel
-          git log -1
-          head -n 6 Makefile
-          find arch/arm64/configs -type f
-          find . -maxdepth 2 -name 'build.config*'
-          ls -la
+          curl -fL https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh -o /tmp/ksu-setup.sh
+          bash /tmp/ksu-setup.sh legacy
+          git -C KernelSU-Next rev-parse HEAD || true
+      - name: Configure and compile
+        working-directory: kernel
+        run: |
+          export PATH=/usr/lib/llvm-14/bin:$PATH
+          args=(O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- LD=ld.lld LLVM=1)
+          make "${args[@]}" vendor/sm8150-perf_defconfig
+          ARCH=arm64 scripts/kconfig/merge_config.sh -m -O out out/.config arch/arm64/configs/vendor/xiaomi/sm8150-common.config arch/arm64/configs/vendor/xiaomi/cepheus.config
+          scripts/config --file out/.config -e KPROBES -e KPROBE_EVENTS -e KSU -e KSU_KPROBE_HOOKS
+          make "${args[@]}" olddefconfig
+          for opt in KSU KPROBES KPROBE_EVENTS KSU_KPROBE_HOOKS; do
+            grep -x "CONFIG_${opt}=y" out/.config
+          done
+          make -j"$(nproc)" "${args[@]}" Image.gz dtbs
+      - name: Upload experimental kernel
+        uses: actions/upload-artifact@v4
+        with:
+          name: SvyatikKernel-V1-test
+          path: |
+            kernel/out/arch/arm64/boot/Image.gz
+            kernel/out/arch/arm64/boot/dts/**/*.dtb
+            kernel/out/.config
+          include-hidden-files: true
+          if-no-files-found: error
