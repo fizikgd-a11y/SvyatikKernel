@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
+      - uses: actions/checkout@v4
       - name: Dependencies
         run: sudo apt-get update && sudo apt-get install -y clang-14 lld-14 llvm-14 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi bc bison flex libssl-dev libelf-dev libncurses-dev cpio dwarves
       - name: Download kernel
@@ -23,8 +24,10 @@ jobs:
         working-directory: kernel
         run: |
           curl -fL https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh -o /tmp/ksu-setup.sh
-          bash /tmp/ksu-setup.sh legacy
-          git -C KernelSU-Next rev-parse HEAD || true
+          bash /tmp/ksu-setup.sh e5f5ec998de88b9fc43c62cff8f7ae12d3f4800a
+          test "$(git -C KernelSU-Next rev-parse HEAD)" = e5f5ec998de88b9fc43c62cff8f7ae12d3f4800a
+          git apply --check ../mi9-ksu.patch
+          git apply ../mi9-ksu.patch
       - name: Configure and compile
         working-directory: kernel
         run: |
@@ -32,9 +35,9 @@ jobs:
           args=(O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- LD=ld.lld LLVM=1)
           make "${args[@]}" vendor/sm8150-perf_defconfig
           ARCH=arm64 scripts/kconfig/merge_config.sh -m -O out out/.config arch/arm64/configs/vendor/xiaomi/sm8150-common.config arch/arm64/configs/vendor/xiaomi/cepheus.config
-          scripts/config --file out/.config -e KPROBES -e KPROBE_EVENTS -e KSU -e KSU_KPROBE_HOOKS
+          scripts/config --file out/.config -e KPROBES -e KPROBE_EVENTS -e KSU -e KSU_MANUAL_HOOK
           make "${args[@]}" olddefconfig
-          for opt in KSU KPROBES KPROBE_EVENTS KSU_KPROBE_HOOKS; do
+          for opt in KSU KPROBES KPROBE_EVENTS KSU_MANUAL_HOOK; do
             grep -x "CONFIG_${opt}=y" out/.config
           done
           make -j"$(nproc)" "${args[@]}" Image.gz dtbs

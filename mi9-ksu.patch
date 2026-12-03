@@ -1,0 +1,122 @@
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -283,6 +283,13 @@
+ 	struct pid_namespace *pid_ns = task_active_pid_ns(current);
+ 	char buffer[256];
+ 	int ret = 0;
++
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	{
++	extern int ksu_handle_sys_reboot(int, int, unsigned int, void __user **);
++	ksu_handle_sys_reboot(magic1, magic2, cmd, &arg);
++	}
++#endif
+ 
+ 	/* We only trust the superuser with rebooting the system. */
+ 	if (!ns_capable(pid_ns->user_ns, CAP_SYS_BOOT))
+--- a/fs/exec.c
++++ b/fs/exec.c
+@@ -1726,6 +1726,13 @@
+ 
+ 	if (IS_ERR(filename))
+ 		return PTR_ERR(filename);
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	{
++	extern int ksu_handle_execveat(int *, struct filename **, void *, void *, int *);
++	ksu_handle_execveat(&fd, &filename, &argv, &envp, &flags);
++	}
++#endif
++
+ 
+ 	/*
+ 	 * We move the actual failure in case of RLIMIT_NPROC excess from
+--- a/fs/open.c
++++ b/fs/open.c
+@@ -369,6 +369,13 @@
+ 	int res;
+ 	unsigned int lookup_flags = LOOKUP_FOLLOW;
+ 
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	{
++	extern int ksu_handle_faccessat(int *, const char __user **, int *, int *);
++	ksu_handle_faccessat(&dfd, &filename, &mode, NULL);
++	}
++#endif
++
+ 	if (mode & ~S_IRWXO)	/* where's F_OK, X_OK, W_OK, R_OK? */
+ 		return -EINVAL;
+ 
+--- a/fs/stat.c
++++ b/fs/stat.c
+@@ -170,6 +170,13 @@
+ 	int error = -EINVAL;
+ 	unsigned int lookup_flags = LOOKUP_FOLLOW | LOOKUP_AUTOMOUNT;
+ 
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	{
++	extern int ksu_handle_stat(int *, const char __user **, int *);
++	ksu_handle_stat(&dfd, &filename, &flags);
++	}
++#endif
++
+ 	if ((flags & ~(AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT |
+ 		       AT_EMPTY_PATH | KSTAT_QUERY_FLAGS)) != 0)
+ 		return -EINVAL;
+@@ -375,6 +382,12 @@
+ 	if (!error)
+ 		error = cp_new_stat(&stat, statbuf);
+ 
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	if (!error) {
++		extern void ksu_handle_newfstat_ret(unsigned int *, struct stat __user **);
++		ksu_handle_newfstat_ret(&fd, &statbuf);
++	}
++#endif
+ 	return error;
+ }
+ 
+@@ -495,6 +508,12 @@
+ 	if (!error)
+ 		error = cp_new_stat64(&stat, statbuf);
+ 
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	if (!error) {
++		extern void ksu_handle_fstat64_ret(unsigned long *, struct stat64 __user **);
++		ksu_handle_fstat64_ret(&fd, &statbuf);
++	}
++#endif
+ 	return error;
+ }
+ 
+--- a/fs/read_write.c
++++ b/fs/read_write.c
+@@ -433,6 +433,13 @@
+ {
+ 	ssize_t ret;
+ 
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	{
++	extern int ksu_handle_vfs_read(struct file **, char __user **, size_t *, loff_t **);
++	ksu_handle_vfs_read(&file, &buf, &count, &pos);
++	}
++#endif
++
+ 	if (!(file->f_mode & FMODE_READ))
+ 		return -EBADF;
+ 	if (!(file->f_mode & FMODE_CAN_READ))
+--- a/drivers/input/input.c
++++ b/drivers/input/input.c
+@@ -380,6 +380,13 @@
+ static void input_handle_event(struct input_dev *dev,
+ 			       unsigned int type, unsigned int code, int value)
+ {
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	{
++	extern int ksu_handle_input_handle_event(unsigned int *, unsigned int *, int *);
++	ksu_handle_input_handle_event(&type, &code, &value);
++	}
++#endif
++
+ 	int disposition = input_get_disposition(dev, type, code, &value);
+ 
+ 	if (disposition != INPUT_IGNORE_EVENT && type != EV_SYN)
