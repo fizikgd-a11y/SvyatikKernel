@@ -1,0 +1,24 @@
+name: SvyatikKernel
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  prepare:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download kernel source
+        run: |
+          git init kernel
+          cd kernel
+          git remote add origin https://github.com/Evolution-X-Devices/kernel_xiaomi_cepheus.git
+          git fetch --depth=1 origin ea24d68a49e3 || git fetch origin
+          git checkout ea24d68a49e3
+      - name: Check kernel
+        run: |
+          cd kernel
+          git log -1
+          head -n 6 Makefile
+          find arch/arm64/configs -type f
+          find . -maxdepth 2 -name 'build.config*'
+          ls -la
