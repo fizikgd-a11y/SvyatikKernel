@@ -40,7 +40,7 @@ jobs:
           for opt in KSU KPROBES KPROBE_EVENTS KSU_MANUAL_HOOK; do
             grep -x "CONFIG_${opt}=y" out/.config
           done
-          make -j"$(nproc)" "${args[@]}" Image.gz dtbs
+          make -j"$(nproc)" "${args[@]}" Image.gz
       - name: Upload experimental kernel
         uses: actions/upload-artifact@v4
         with:
