@@ -40,14 +40,26 @@ jobs:
           for opt in KSU KPROBES KPROBE_EVENTS KSU_MANUAL_HOOK; do
             grep -x "CONFIG_${opt}=y" out/.config
           done
-          make -j"$(nproc)" "${args[@]}" Image.gz
+          # First pass allows KSU Kbuild compatibility patches to run.
+          if ! make -j"$(nproc)" "${args[@]}" Image.gz; then
+            echo "First pass failed; checking path_umount backport"
+            grep -n '^int path_umount(' fs/namespace.c
+            # Rebuild all objects against the now-patched sources.
+            cp out/.config /tmp/svyatik-config
+            rm -rf out
+            mkdir out
+            cp /tmp/svyatik-config out/.config
+            make "${args[@]}" olddefconfig
+            make -j"$(nproc)" "${args[@]}" Image.gz
+          fi
+          test -s out/arch/arm64/boot/Image.gz
+          llvm-nm out/vmlinux | grep -E ' [Tt] path_umount$' 
       - name: Upload experimental kernel
         uses: actions/upload-artifact@v4
         with:
           name: SvyatikKernel-V1-test
           path: |
             kernel/out/arch/arm64/boot/Image.gz
-            kernel/out/arch/arm64/boot/dts/**/*.dtb
             kernel/out/.config
           include-hidden-files: true
           if-no-files-found: error
